@@ -23,6 +23,7 @@ jobs:
           ATHENA_OUTPUT_BUCKET: ${{ secrets.ATHENA_OUTPUT_BUCKET }}
         run: node scripts/fetch-health.js
       - name: Supplement blood banks from Overpass
+        continue-on-error: true
         run: node scripts/supplement-blood.js
       - name: Commit updated data
         run: |

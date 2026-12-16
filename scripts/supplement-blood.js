@@ -2,7 +2,11 @@ import 'dotenv/config';
 import fetch from 'node-fetch';
 import { readFileSync, writeFileSync } from 'fs';
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+];
 
 const QUERY = `
 [out:json][timeout:120];
@@ -22,18 +26,27 @@ async function main() {
   console.log('Querying Overpass for blood donation centers...');
 
   let res;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    res = await fetch(OVERPASS_URL, {
-      method: 'POST',
-      body: `data=${encodeURIComponent(QUERY)}`,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-    });
-    if (res.ok) break;
-    console.log(`Overpass attempt ${attempt} failed (${res.status}), retrying in ${attempt * 15}s...`);
-    if (attempt < 3) await new Promise(r => setTimeout(r, attempt * 15000));
+  for (const url of OVERPASS_ENDPOINTS) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          body: `data=${encodeURIComponent(QUERY)}`,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+        });
+        if (res.ok) break;
+        console.log(`Overpass attempt ${attempt} on ${url} failed (${res.status}), retrying in ${attempt * 15}s...`);
+      } catch (err) {
+        console.log(`Overpass attempt ${attempt} on ${url} errored (${err.code}), retrying in ${attempt * 15}s...`);
+      }
+      if (attempt < 3) await new Promise(r => setTimeout(r, attempt * 15000));
+    }
+    if (res?.ok) break;
+    console.log(`All attempts failed for ${url}, trying next endpoint...`);
+    res = null;
   }
 
-  if (!res.ok) throw new Error(`Overpass error: ${res.status}`);
+  if (!res?.ok) throw new Error('All Overpass endpoints failed');
   const json = await res.json();
 
   const today = new Date().toISOString().slice(0, 10);
